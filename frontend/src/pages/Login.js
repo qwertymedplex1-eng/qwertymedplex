@@ -1,52 +1,167 @@
-/* src/pages/Login.js */
 import React, { useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { toast } from 'react-toastify';
+import { useAuth } from '../contexts/AuthContext';
+import { authAPI } from '../services/api';
 
-export default function Login({ backend, onLogin }){
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [role, setRole] = useState('Medical');
+const Login = () => {
+  const [userType, setUserType] = useState('hospital'); // 'hospital' or 'manufacturer'
+  const [loading, setLoading] = useState(false);
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  async function handleLogin(){
-    const isManu = role === 'Manufacturer';
-    // FastAPI expects x-www-form-urlencoded for OAuth2PasswordRequestForm; here we use FormData
-    const form = new URLSearchParams();
-    form.set('username', username);
-    form.set('password', password);
+  const { register, handleSubmit, formState: { errors } } = useForm();
+
+  const from = location.state?.from?.pathname || (userType === 'hospital' ? '/medical-dashboard' : '/manufacturer-dashboard');
+
+  const onSubmit = async (data) => {
+    setLoading(true);
     try {
-      const { data } = await backend.login(form, isManu);
-      localStorage.setItem('token', data.access_token);
-      localStorage.setItem('user', JSON.stringify({ username, role: data.role || (isManu ? 'manufacturer' : 'user'), company_name: data.company_name }));
-      onLogin?.(data);
-    } catch (e) {
-      window.toast?.error?.(e?.response?.data?.detail || 'Invalid credentials');
+      let response;
+      if (userType === 'hospital') {
+        response = await authAPI.loginHospital(data);
+      } else {
+        response = await authAPI.loginManufacturer(data);
+      }
+
+      const { token, user } = response.data.data;
+      login(user, token);
+      navigate(from, { replace: true });
+    } catch (error) {
+      const message = error.response?.data?.message || 'Login failed';
+      toast.error(message);
+    } finally {
+      setLoading(false);
     }
-  }
+  };
 
   return (
-    <main className="max-w-md mx-auto px-4 py-12">
-      <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-xl font-semibold mb-4">Login</h2>
-        <div className="space-y-3">
-          <div>
-            <label className="block text-sm mb-1">Username</label>
-            <input value={username} onChange={(e)=>setUsername(e.target.value)} className="w-full border rounded px-3 py-2" />
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-md w-full space-y-8">
+        <div>
+          <div className="mx-auto h-12 w-12 flex items-center justify-center rounded-full bg-brand-blue">
+            <span className="text-white font-bold text-xl">MD</span>
           </div>
-          <div>
-            <label className="block text-sm mb-1">Password</label>
-            <input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} className="w-full border rounded px-3 py-2" />
-          </div>
-          <div>
-            <label className="block text-sm mb-1">Role</label>
-            <select value={role} onChange={(e)=>setRole(e.target.value)} className="w-full border rounded px-3 py-2">
-              <option>Medical</option>
-              <option>Manufacturer</option>
-            </select>
-          </div>
-          <div className="pt-2">
-            <button className="bg-brand-blue text-white px-4 py-2 rounded" onClick={handleLogin}>Login</button>
-          </div>
+          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
+            Sign in to your account
+          </h2>
+          <p className="mt-2 text-center text-sm text-gray-600">
+            Or{' '}
+            <Link
+              to="/register"
+              className="font-medium text-brand-blue hover:text-blue-500"
+            >
+              create a new account
+            </Link>
+          </p>
         </div>
+
+        {/* User Type Tabs */}
+        <div className="flex rounded-lg bg-gray-100 p-1">
+          <button
+            type="button"
+            onClick={() => setUserType('hospital')}
+            className={`flex-1 py-2 px-4 text-sm font-medium rounded-md transition-colors ${
+              userType === 'hospital'
+                ? 'bg-white text-brand-blue shadow-sm'
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Hospital User
+          </button>
+          <button
+            type="button"
+            onClick={() => setUserType('manufacturer')}
+            className={`flex-1 py-2 px-4 text-sm font-medium rounded-md transition-colors ${
+              userType === 'manufacturer'
+                ? 'bg-white text-brand-blue shadow-sm'
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Manufacturer
+          </button>
+        </div>
+
+        <form className="mt-8 space-y-6" onSubmit={handleSubmit(onSubmit)}>
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+                {userType === 'manufacturer' ? 'Email or Company Name' : 'Email Address'}
+              </label>
+              <input
+                {...register('email', {
+                  required: 'This field is required',
+                  ...(userType === 'hospital' && {
+                    pattern: {
+                      value: /^\S+@\S+$/i,
+                      message: 'Please enter a valid email address'
+                    }
+                  })
+                })}
+                type={userType === 'hospital' ? 'email' : 'text'}
+                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-brand-blue focus:border-brand-blue focus:z-10 sm:text-sm"
+                placeholder={userType === 'manufacturer' ? 'Enter email or company name' : 'Enter your email'}
+              />
+              {errors.email && (
+                <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+                Password
+              </label>
+              <input
+                {...register('password', {
+                  required: 'Password is required',
+                  minLength: {
+                    value: 6,
+                    message: 'Password must be at least 6 characters'
+                  }
+                })}
+                type="password"
+                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-brand-blue focus:border-brand-blue focus:z-10 sm:text-sm"
+                placeholder="Enter your password"
+              />
+              {errors.password && (
+                <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-brand-blue hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-blue disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {loading ? (
+                <div className="flex items-center">
+                  <div className="spinner mr-2"></div>
+                  Signing in...
+                </div>
+              ) : (
+                'Sign in'
+              )}
+            </button>
+          </div>
+
+          <div className="text-center">
+            <p className="text-sm text-gray-600">
+              Demo Credentials:
+            </p>
+            <div className="mt-2 text-xs text-gray-500 space-y-1">
+              <p><strong>Hospital:</strong> alice@cityhospital.com / password123</p>
+              <p><strong>Manufacturer:</strong> contact@meditech.com / manufacturer123</p>
+              <p><strong>Super Admin:</strong> admin@medrisk.com / admin123</p>
+            </div>
+          </div>
+        </form>
       </div>
-    </main>
+    </div>
   );
-}
+};
+
+export default Login;

@@ -1,57 +1,129 @@
-/* src/App.js */
-import React, { useEffect, useMemo, useState } from 'react';
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
-import Header from './components/Header.js';
-import Footer from './components/Footer.js';
-import Landing from './pages/Landing.js';
-import Login from './pages/Login.js';
-import Register from './pages/Register.js';
-import MedicalDashboard from './pages/MedicalDashboard.js';
-import DeviceRiskChecker from './pages/DeviceRiskChecker.js';
-import RiskAssessmentResult from './pages/RiskAssessmentResult.js';
-import ManufacturerDashboard from './pages/ManufacturerDashboard.js';
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
-export default function App({ backend }){
-  const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; }
-  });
+// Context Providers
+import { AuthProvider } from './contexts/AuthContext';
 
-  useEffect(() => {
-    window.toast = window.ReactToastify?.toast;
-  }, []);
+// Components
+import Header from './components/Header';
+import Footer from './components/Footer';
+import ProtectedRoute from './components/ProtectedRoute';
 
-  function logout(){
-    try { localStorage.removeItem('token'); localStorage.removeItem('user'); } catch {}
-    setUser(null);
-    window.location.hash = '#/login';
-  }
+// Pages
+import Landing from './pages/Landing';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import MedicalDashboard from './pages/MedicalDashboard';
+import DeviceRiskChecker from './pages/DeviceRiskChecker';
+import RiskAssessmentResult from './pages/RiskAssessmentResult';
+import ManufacturerDashboard from './pages/ManufacturerDashboard';
 
-  const value = useMemo(() => ({ user, setUser }), [user]);
+// Unauthorized page component
+const Unauthorized = () => (
+  <div className="min-h-screen flex items-center justify-center bg-gray-50">
+    <div className="text-center">
+      <h1 className="text-4xl font-bold text-gray-900 mb-4">403</h1>
+      <p className="text-xl text-gray-600 mb-8">You don't have permission to access this page.</p>
+      <button 
+        onClick={() => window.history.back()}
+        className="btn-primary"
+      >
+        Go Back
+      </button>
+    </div>
+  </div>
+);
 
-  function ProtectedRoute({ element, roles }){
-    const u = user;
-    if (!u) return <Navigate to="/login" replace />;
-    if (roles && !roles.includes(u.role)) return <Navigate to="/" replace />;
-    return element;
-  }
+// Not found page component
+const NotFound = () => (
+  <div className="min-h-screen flex items-center justify-center bg-gray-50">
+    <div className="text-center">
+      <h1 className="text-4xl font-bold text-gray-900 mb-4">404</h1>
+      <p className="text-xl text-gray-600 mb-8">The page you're looking for doesn't exist.</p>
+      <a href="/" className="btn-primary">
+        Go Home
+      </a>
+    </div>
+  </div>
+);
 
+function App() {
   return (
-    <HashRouter>
-      <Header onLogout={user ? logout : undefined} />
-      <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/login" element={<Login backend={backend} onLogin={(data)=>{
-          const u = JSON.parse(localStorage.getItem('user')||'null');
-          setUser(u);
-          window.location.hash = u?.role === 'manufacturer' ? '#/manufacturer-dashboard' : '#/medical-dashboard';
-        }} />} />
-        <Route path="/register" element={<Register backend={backend} />} />
-        <Route path="/medical-dashboard" element={<ProtectedRoute roles={['user','manufacturer']} element={<MedicalDashboard backend={backend} user={user} />} />} />
-        <Route path="/device-risk-checker" element={<ProtectedRoute roles={['user']} element={<DeviceRiskChecker backend={backend} />} />} />
-        <Route path="/risk-result" element={<ProtectedRoute roles={['user','manufacturer']} element={<RiskAssessmentResult />} />} />
-        <Route path="/manufacturer-dashboard" element={<ProtectedRoute roles={['manufacturer']} element={<ManufacturerDashboard backend={backend} user={user} />} />} />
-      </Routes>
-      <Footer />
-    </HashRouter>
+    <AuthProvider>
+      <Router>
+        <div className="min-h-screen flex flex-col">
+          <Header />
+          
+          <main className="flex-grow">
+            <Routes>
+              {/* Public routes */}
+              <Route path="/" element={<Landing />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/unauthorized" element={<Unauthorized />} />
+
+              {/* Hospital/Medical routes */}
+              <Route 
+                path="/medical-dashboard" 
+                element={
+                  <ProtectedRoute allowedRoles={['hospital', 'superadmin']}>
+                    <MedicalDashboard />
+                  </ProtectedRoute>
+                } 
+              />
+              <Route 
+                path="/device-risk-checker" 
+                element={
+                  <ProtectedRoute allowedRoles={['hospital', 'superadmin']}>
+                    <DeviceRiskChecker />
+                  </ProtectedRoute>
+                } 
+              />
+              <Route 
+                path="/risk-result" 
+                element={
+                  <ProtectedRoute allowedRoles={['hospital', 'superadmin']}>
+                    <RiskAssessmentResult />
+                  </ProtectedRoute>
+                } 
+              />
+
+              {/* Manufacturer routes */}
+              <Route 
+                path="/manufacturer-dashboard" 
+                element={
+                  <ProtectedRoute requiredRole="manufacturer">
+                    <ManufacturerDashboard />
+                  </ProtectedRoute>
+                } 
+              />
+
+              {/* Catch all route */}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </main>
+
+          <Footer />
+        </div>
+
+        {/* Toast notifications */}
+        <ToastContainer
+          position="top-right"
+          autoClose={5000}
+          hideProgressBar={false}
+          newestOnTop={false}
+          closeOnClick
+          rtl={false}
+          pauseOnFocusLoss
+          draggable
+          pauseOnHover
+          theme="light"
+        />
+      </Router>
+    </AuthProvider>
   );
 }
+
+export default App;
